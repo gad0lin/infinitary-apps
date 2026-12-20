@@ -1304,3 +1304,10 @@ A captain's reply on such a row (`thread-reply`) may carry an optional `filesCro
 It lives in the same `payload` JSON, so no migration adds it, and a reply saved before it carries none and reads as before, saying its files did not arrive.
 Naming the files removes it (`reviseFiles`); a launch that finds it still there holds the lane and copies them again (`CrewSteer.resumeCrossing`).
 An older build reads past the key and keeps it when it names the files; a later launch of this build then copies them once more and names them again, which changes nothing the crewmate reads.
+
+## Several accounts on one code host
+
+A migration adds `forge_account` to `repos`, null on every existing project, which keeps using its host's only account (`docs/forge.md`, "Several accounts on one host"); `RepoRegistry` is its only writer.
+The project view reads it as an optional `forgeAccount`, so an older build reads past it; undoing the migration drops the column.
+A further account's sign-in sits in its own folder, `forges/<host>+<id>/`, which an older build never lists, so it still reads the host's first account from `forges/<host>/` as before.
+The format revision stays at 1.

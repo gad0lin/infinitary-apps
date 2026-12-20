@@ -183,7 +183,12 @@ const GITHUB_HOST = "github.com";
  * "A write that asks").
  */
 function sendingSignIn(target: Target): string {
-  return forgeSignInKey(target.forge.host ?? GITHUB_HOST);
+  return forgeSignInKey(target.forge.signInKey?.() ?? target.forge.host ?? GITHUB_HOST);
+}
+
+/** The sign-in an account's kept write names, where it is not its host's first account. */
+function signInBeyondFirst(key: string | undefined, host: string): { signIn?: string } {
+  return key && key !== host ? { signIn: key } : {};
 }
 
 /** What the captain's click on a kept write did (`GithubGatewayService.sendAsk`). */
@@ -824,7 +829,8 @@ export class GithubGatewayService {
       // A write asked through the github.com sign-in goes through it, as
       // asked - the GitHub integration's included, whatever the task's
       // project became (docs/integrations.md).
-      target = ask.via === "account" ? this.accountTarget(ask.host) : this.targetOf(taskId);
+      target =
+        ask.via === "account" ? this.accountTarget(ask.signIn ?? ask.host) : this.targetOf(taskId);
       if (
         target.via !== ask.via ||
         target.forge.kind !== ask.kind ||
@@ -1137,6 +1143,9 @@ export class GithubGatewayService {
       host: target.forge.host ?? GITHUB_HOST,
       place: target.api.place,
       via: target.via,
+      ...(target.via === "account" && target.forge.host
+        ? signInBeyondFirst(target.forge.signInKey?.(), target.forge.host)
+        : {}),
       ...(route.own && target.via === "project" ? { own: true as const } : {}),
       method: route.method as ForgeWriteAsk["method"],
       path: route.path,

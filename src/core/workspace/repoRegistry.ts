@@ -19,7 +19,7 @@ import {
   contributionRouteSchema,
 } from "@shared/contributions";
 import { decisionCardsOf } from "@shared/decisionCards";
-import { type ForgeKind, forgeOf, type KnownForgeHost } from "@shared/forge";
+import { type ForgeKind, forgeOf, isRepository, type KnownForgeHost } from "@shared/forge";
 import { changeRequestHost } from "@shared/forgeKinds";
 import * as m from "@shared/i18n/messages.generated";
 import { AUTOMATIC_COMPUTER, placementRequirementsSchema } from "@shared/placement";
@@ -160,16 +160,22 @@ type Row = {
   file_settings_json?: string | null;
   review_gate_json?: string | null;
   working_branch?: string | null;
+  forge_account?: string | null;
 };
 
 /** Where a new repository goes: a task key of its own, or the existing project it joins by key. */
-type Into = { key?: string | undefined; project?: string | undefined };
+type Into = {
+  key?: string | undefined;
+  project?: string | undefined;
+  /** The host's number for the code-host account a clone uses (docs/forge.md, "Several accounts on one host"). */
+  account?: string | undefined;
+};
 
 /** A large project over a slow line clones in this; a remote that never answers does not hold the setup forever. */
 const CLONE_TIMEOUT_MS = 60 * 60 * 1000;
 
 const ROW_COLUMNS =
-  "id, name, path, setup_kind, kind, origin, forge_kind, forge_host, delivery, autonomy, rigor, runs_on, placement_requirements_json, scope, contribution_json, batch_json, no_checks_json, batch_gap_minutes, contributor_disclosure, file_settings_json, review_gate_json, decision_cards, working_branch";
+  "id, name, path, setup_kind, kind, origin, forge_kind, forge_host, delivery, autonomy, rigor, runs_on, placement_requirements_json, scope, contribution_json, batch_json, no_checks_json, batch_gap_minutes, contributor_disclosure, file_settings_json, review_gate_json, decision_cards, working_branch, forge_account";
 
 /** A project's id, name and folder (`RepoRegistry.nameAndPath`). */
 type RepoNaming = Pick<RepoView, "id" | "name" | "path">;
@@ -198,6 +204,7 @@ function fromRow(
     kind: row.kind,
     origin: row.origin,
     host: hostOf(row),
+    ...(row.forge_account ? { forgeAccount: row.forge_account } : {}),
     delivery: row.delivery,
     autonomy: row.autonomy === 1,
     rigor: row.rigor,
@@ -367,6 +374,9 @@ export class RepoRegistry {
   /** Each managed repo's project (task-system D5, INF-4220): born with its first row, archived with its last. */
   private readonly projects: ProjectStore;
   private readonly costLimits: CostLimitStore;
+  /** The accounts held on each host (`knowForgeAccounts`); none until the forge's sign-ins open. */
+  private readonly cloningAccounts = new Map<string, string | undefined>();
+  private forgeAccounts: (host: string) => readonly string[] = () => [];
   /** Who hears a project's Runs on change (`onRunsOn`). */
   private readonly runsOnListeners = new Set<(repo: RepoView) => void>();
   private readonly addressListeners = new Set<(former: RepoView, origin: string | null) => void>();
@@ -507,14 +517,57 @@ export class RepoRegistry {
    * git start reads the hosts its sign-in answers for (`gitSignInEnv`), and a
    * whole view of each project per start held the window (INF-15070).
    */
-  hosts(): { id: string; host: RepoHost }[] {
+  hosts(): { id: string; host: RepoHost; account?: string }[] {
     // i18n-exempt: a database statement, read by no person
-    const all = "SELECT id, origin, forge_kind, forge_host FROM repos ORDER BY added_at";
+    const all =
+      "SELECT id, origin, forge_kind, forge_host, forge_account FROM repos ORDER BY added_at";
     const rows = prepared(this.db, all).all() as Pick<
       Row,
-      "id" | "origin" | "forge_kind" | "forge_host"
+      "id" | "origin" | "forge_kind" | "forge_host" | "forge_account"
     >[];
-    return rows.map((row) => ({ id: row.id, host: hostOf(row) }));
+    return rows.map((row) => ({
+      id: row.id,
+      host: hostOf(row),
+      ...(row.forge_account ? { account: row.forge_account } : {}),
+    }));
+  }
+
+  /**
+   * A host's second account is about to be kept (docs/forge.md, "Several
+   * accounts on one host"): every project there that records no account
+   * is given `account`, the one it used until now, so the new account
+   * serves none of them. Says how many projects were given it.
+   */
+  stampAccount(host: string, account: string): number {
+    const given = this.db.prepare(
+      "UPDATE repos SET forge_account = ? WHERE id = ? AND forge_account IS NULL",
+    );
+    let stamped = 0;
+    for (const { id, host: where } of this.hosts()) {
+      if (where?.name !== host) continue;
+      stamped += given.run(account, id).changes;
+      this.projection?.delete(id);
+    }
+    return stamped;
+  }
+
+  /**
+   * The accounts the person holds on each host, by the host's permanent
+   * number for each: the forge's sign-ins, once they are open. A project's
+   * Account takes only one of these (`configure`).
+   */
+  /**
+   * The account a clone under way uses at this repository on a host: its
+   * project has no row yet, and its fetch is sent with that account alone.
+   */
+  cloningAccount(host: string, repository: string): { account?: string } | undefined {
+    for (const [origin, account] of this.cloningAccounts)
+      if (isRepository(origin, host, repository)) return account ? { account } : {};
+    return undefined;
+  }
+
+  knowForgeAccounts(accounts: (host: string) => readonly string[]): void {
+    this.forgeAccounts = accounts;
   }
 
   list(): RepoView[] {
@@ -695,7 +748,8 @@ export class RepoRegistry {
   async setup(spec: RepoSetupSpec): Promise<RepoSetupResult> {
     mkdirSync(this.fleetRoot, { recursive: true });
     const into = { key: spec.key, project: spec.project };
-    if (spec.kind === "clone") return this.clone(spec.origin, spec.name, into);
+    if (spec.kind === "clone")
+      return this.clone(spec.origin, spec.name, { ...into, account: spec.forgeAccount });
     if (spec.kind === "init") return this.init(spec.name, into);
     return this.adopt(spec.path, spec.name, into);
   }
@@ -990,6 +1044,13 @@ export class RepoRegistry {
             // i18n-exempt: SQL, never shown
             .prepare("UPDATE repos SET decision_cards = ? WHERE id = ?")
             .run(changes.decisionCards, id);
+        // An account belongs to its host: a project that moves to another host leaves its own behind.
+        const account = where.host !== (repo.host?.name ?? null) ? null : changes.forgeAccount;
+        if (account !== undefined)
+          this.db
+            // i18n-exempt: SQL, never shown
+            .prepare("UPDATE repos SET forge_account = ? WHERE id = ?")
+            .run(account, id);
         // As for scope and rigor: the app's saved branch stays beneath the file's.
         if (changes.workingBranch !== undefined && !fileManages(repo, "workingBranch"))
           this.db
@@ -1037,6 +1098,17 @@ export class RepoRegistry {
       );
     if (changes.workingBranch && !workingBranchSchema.safeParse(changes.workingBranch).success)
       throw new Error(m.settingsProjectsWorkingBranchInvalid());
+    if (changes.forgeAccount) {
+      const host = repo.host?.name;
+      if (!host || changes.origin !== undefined)
+        // i18n-exempt: a tool answer served to the first mate
+        throw new Error(
+          "Choose a project's account apart from its address, on a project that lives on a code host.",
+        );
+      if (!this.forgeAccounts(host).includes(changes.forgeAccount))
+        // i18n-exempt: a tool answer served to the first mate
+        throw new Error(`No account with that number is signed in to ${host}; sign it in first.`);
+    }
     const fromFile = fileSettingsRefusal(repo, changes);
     if (fromFile) throw new Error(fromFile);
     const name = changes.name ?? repo.name;
@@ -1405,6 +1477,7 @@ export class RepoRegistry {
         origin: left.origin,
         delivery: "direct-pr",
         ...place,
+        account: into.account,
       });
       return {
         repo,
@@ -1415,7 +1488,11 @@ export class RepoRegistry {
     }
     const repoName = this.uniqueName(name ?? nameFromOrigin(origin), parent);
     const target = join(parent, repoName);
-    const cloned = await cloneProject(origin, target, { bare: false, timeoutMs: CLONE_TIMEOUT_MS });
+    this.cloningAccounts.set(origin, into.account);
+    const cloned = await cloneProject(origin, target, {
+      bare: false,
+      timeoutMs: CLONE_TIMEOUT_MS,
+    }).finally(() => this.cloningAccounts.delete(origin));
     this.linkFromFleetRoot(parent, repoName);
     // An empty remote's answer here: seed it like init so task worktrees can branch.
     const createdInitialCommit = cloned.empty && (await this.ensureInitialCommit(target));
@@ -1426,6 +1503,7 @@ export class RepoRegistry {
       origin,
       delivery: "direct-pr",
       ...place,
+      account: into.account,
     });
     return { repo, created: true, ...(createdInitialCommit ? { createdInitialCommit } : {}) };
   }
@@ -1605,14 +1683,19 @@ export class RepoRegistry {
     projectKey?: string | undefined;
     /** The existing project it joins, by id, checked joinable. */
     project?: string | undefined;
+    /** The code-host account it uses, chosen as it was added. */
+    account?: string | undefined;
   }): RepoView {
+    const { account, ...saved } = spec;
     const repo = saveNewRepo(
       this.db,
-      { ...spec, id: randomUUID().slice(0, 8) },
+      { ...saved, id: randomUUID().slice(0, 8) },
       this.options.knownHosts?.() ?? [],
     );
     this.projection?.delete(repo.id);
-    return repo;
+    if (!account) return repo;
+    this.db.prepare("UPDATE repos SET forge_account = ? WHERE id = ?").run(account, repo.id);
+    return { ...repo, forgeAccount: account };
   }
 
   /** Seed history for worktrees without including or consuming the person's staged files. */
