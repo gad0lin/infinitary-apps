@@ -6279,6 +6279,11 @@
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 100
+                  },
+                  "accountChoice": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
                   }
                 },
                 "required": [
@@ -6338,6 +6343,11 @@
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 16
+                  },
+                  "accountChoice": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
                   }
                 },
                 "required": [
@@ -211347,6 +211357,11 @@
                             "type": "string",
                             "minLength": 1,
                             "maxLength": 64
+                          },
+                          "user": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 100
                           }
                         },
                         "required": [
