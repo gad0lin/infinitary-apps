@@ -2925,6 +2925,7 @@ mergeHeldEarlier
 mergeHeldOther		
 mergeHeldPushed		
 mergeHeldUnpushed		
+mergeLocalConflict	branch,files	
 mergeReadingAllLow		
 mergeReadingAskAnyHigh		
 mergeReadingAskHigh	dimension	

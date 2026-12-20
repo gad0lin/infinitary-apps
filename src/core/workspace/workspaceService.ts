@@ -46,6 +46,7 @@ import {
   type LocalLanding,
   landBesideFolder,
   landingBranch,
+  localMergeTree,
   requireFolderTakesMerge,
 } from "./localLand";
 import { type FolderStartReading, ManagedCheckout } from "./managedCheckout";
@@ -1149,6 +1150,7 @@ export class WorkspaceService {
       ? [authored.subject, authored.body].filter(Boolean).join("\n\n")
       : "integrate task work";
     if (into === current) {
+      if (base !== target) await localMergeTree(repoDir, into, target, head);
       await requireFolderTakesMerge(repoDir, base, head);
       check();
       // Read just before the merge, so the commits it names as landed are
@@ -1165,10 +1167,7 @@ export class WorkspaceService {
         await git(repoDir, ["merge", "--no-ff", "-m", message, head]);
       } catch (caught) {
         await git(repoDir, ["merge", "--abort"]).catch(() => {});
-        const said = caught instanceof Error ? caught.message : String(caught);
-        throw new Error(
-          `Merging ${branch} into ${into} hit a conflict; resolve it manually. ${firstGitError(said)}`,
-        );
+        throw caught;
       }
       return {
         mode: "merge",
@@ -1704,13 +1703,4 @@ function installError(caught: unknown): string {
     .filter(Boolean);
   const reason = lines.find((line) => /ERR_|error/i.test(line)) ?? lines.at(-1) ?? "unknown error";
   return reason.length > 200 ? `${cutText(reason, 200)}...` : reason;
-}
-
-/** The first stderr-ish line of a git failure, for a card-sized reason. */
-function firstGitError(message: string): string {
-  const line = message
-    .split("\n")
-    .map((entry) => entry.trim())
-    .find((entry) => entry.startsWith("CONFLICT") || entry.startsWith("error:"));
-  return line ?? "";
 }
