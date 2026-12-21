@@ -330,6 +330,38 @@ describe("a builder's no-commit answer to its review's findings (INF-9867)", () 
     }
   });
 
+  // A held batch's Mac journey (agents-reach.spec.ts:411) saw a fifth
+  // reviewer steer: the captain's merge click landed while the host read
+  // the builder's branch for its report, and the report went to the reviewer
+  // as a re-read at the version already judged.
+  it("returns no report when the captain's merge click lands while the host reads the branch", async () => {
+    const env = await reviewedBuilder();
+    try {
+      await env.showMergeCard();
+      const card = env.cardStore
+        .listOpen()
+        .find((entry) => entry.taskId === env.taskId && entry.actions.some((a) => a.id === "merge"));
+      if (!card) throw new Error("no merge card is up");
+      let clicked = false;
+      vi.mocked(env.workspace.taskReviewBase).mockImplementation(async (_dir, _id, fetch) => {
+        if (fetch && !clicked) {
+          clicked = true;
+          env.supervisor.cardActions.act(card.id, "merge");
+        }
+        return undefined;
+      });
+      const ops = env.ops.length;
+      await env.builderReports("call", HAND_OVER);
+      expect(clicked).toBe(true);
+      expect(env.rereads()).toHaveLength(0);
+      expect(env.ops.slice(ops)).toContainEqual(
+        expect.stringContaining(REVIEW_NEW_HEAD_NEXT.captain),
+      );
+    } finally {
+      env.repo.dispose();
+    }
+  });
+
   // The merge closes the builder before its review is dropped: a report
   // landing between the two is not re-reviewed.
   it("returns no report once the builder closed while its review is still open", async () => {
