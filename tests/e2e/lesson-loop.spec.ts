@@ -246,6 +246,8 @@ test("a lesson plays in one card, keeps its records and welcomes the learner bac
         .locator("body")
         .evaluate((element) => element.setAttribute("data-old-page", "1"));
       await putAwayAndRestore(page, LESSON_ROUND_TWO_TITLE);
+      await expect(shownCard(page, LESSON_ROUND_TWO_TITLE)).toBeVisible();
+      await expect(body().locator("#count")).toBeVisible();
       if (evidence) await regionShot(shownEntry(page), join(evidence, "round-restored.png"));
       // The marker lived on the old page's document, so a missing one shows a new page was born.
       await expect(body().locator("body")).not.toHaveAttribute("data-old-page", "1");
