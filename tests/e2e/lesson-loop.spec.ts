@@ -205,6 +205,10 @@ test("a lesson plays in one card, keeps its records and welcomes the learner bac
       await expect(body.locator("#finish")).toContainText(LESSON_NEXT_GOAL);
       expect(launched.mockProvider?.requestBodies().length ?? 0).toBe(before);
       if (evidence) await regionShot(shownEntry(page), join(evidence, "finish.png"));
+      // A finished round brought back on a new page still shows its finish screen and a full count.
+      await putAwayAndRestore(page, LESSON_ROUND_ONE_TITLE);
+      await expect(body.locator("#finish")).toContainText(/\b5 of 8\b/);
+      await expect(body.locator("#count")).toHaveText("8 of 8");
     });
 
     await test.step("a reply keeps the lesson card shown, and the teacher answers in its thread", async () => {
@@ -238,6 +242,7 @@ test("a lesson plays in one card, keeps its records and welcomes the learner bac
       const body = () => cardBody(page, LESSON_ROUND_TWO_TITLE);
       const [first, second] = chessItems(2);
       if (!first || !second) throw new Error("Round two has fewer than two questions");
+      await expect(shownCard(page, LESSON_ROUND_TWO_TITLE)).toBeVisible();
       if (evidence) await regionShot(shownEntry(page), join(evidence, "round-two-start.png"));
       await clickInBody(body().locator("#choices button", { hasText: first.correct }));
       await clickInBody(body().locator("#advance"));
