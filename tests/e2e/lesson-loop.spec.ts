@@ -207,6 +207,7 @@ test("a lesson plays in one card, keeps its records and welcomes the learner bac
       if (evidence) await regionShot(shownEntry(page), join(evidence, "finish.png"));
       // A finished round brought back on a new page still shows its finish screen and a full count.
       await putAwayAndRestore(page, LESSON_ROUND_ONE_TITLE);
+      await expect(body.locator("#count")).toBeVisible();
       if (evidence) await regionShot(shownEntry(page), join(evidence, "finish-restored.png"));
       await expect(body.locator("#finish")).toContainText(/\b5 of 8\b/);
       await expect(body.locator("#count")).toHaveText("8 of 8");
