@@ -243,6 +243,7 @@ test("a lesson plays in one card, keeps its records and welcomes the learner bac
       const [first, second] = chessItems(2);
       if (!first || !second) throw new Error("Round two has fewer than two questions");
       await showCard(page, LESSON_ROUND_TWO_TITLE);
+      await expect(body().locator("#count")).toHaveText(`1 of ${chessItems(2).length}`);
       if (evidence) await regionShot(shownEntry(page), join(evidence, "round-two-start.png"));
       await clickInBody(body().locator("#choices button", { hasText: first.correct }));
       await clickInBody(body().locator("#advance"));
