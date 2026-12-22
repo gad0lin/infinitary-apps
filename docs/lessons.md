@@ -32,6 +32,7 @@ An active task that builds in place and has a recorded conversation survives a r
   Every teacher reads it before a round.
 - `lessons/<subject>/progress.md`: the goal, skill states with dated evidence, words they use, what is next.
 - `lessons/parts/`: the tested board, progress, finish and quiz parts, copied from `.claude/skills/lessons/parts/` and pasted inline into each round, because a card cannot load a file.
+  At each sitting the teacher refreshes a part from the bundled copy when the workspace copy is unchanged since it was copied, so a fixed part reaches lessons already begun.
 - `lessons/<subject>/record.json`: typed calendar facts, the learner's goal, dated skill states, the subject task's key and the next practice goal.
 - `lesson-<subject>/`: the tested personal panel copied from `.claude/skills/personal-panel/parts/lesson/` after the first finished round, with its record path and title filled in.
 

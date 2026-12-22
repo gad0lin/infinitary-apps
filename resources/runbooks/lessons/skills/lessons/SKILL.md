@@ -39,7 +39,7 @@ Goal: <the learner's words>
 
 Record what the learner showed, knew already or mixed up, with dates. Never a log of what was covered.
 
-`lessons/parts/` holds tested reusable parts. On the first lesson, copy the four parts from the `parts/` folder beside this guide into it and commit. Improve a part only after testing it; do not retype one from memory.
+`lessons/parts/` holds tested reusable parts. On the first lesson, copy the four parts from the `parts/` folder beside this guide into it and commit. Improve a part only after testing it; do not retype one from memory. At each sitting, replace a `lessons/parts/` file with the bundled one beside this guide when the two differ and `git log` shows the workspace copy unchanged since you copied it, then commit; a part you improved stays as it is.
 
 ## The method (six ideas, all adopted)
 
