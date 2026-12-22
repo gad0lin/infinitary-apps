@@ -34,7 +34,15 @@ import { heroShot, regionShot } from "./pictures";
 import { servedInstructions } from "./providerRequest";
 import { readSavedData } from "./savedData";
 import { lessons } from "./scenarios/lessons";
-import { cardReply, clickInBody, expectNoCard, showCard, shownCard, shownEntry } from "./stack";
+import {
+  cardReply,
+  clickInBody,
+  expectNoCard,
+  putAwayAndRestore,
+  showCard,
+  shownCard,
+  shownEntry,
+} from "./stack";
 import { pressKey } from "./windowKeys";
 
 const OTHER = "Another question";
@@ -223,6 +231,20 @@ test("a lesson plays in one card, keeps its records and welcomes the learner bac
           body.includes(`chose \\"${LESSON_CHOICES.nextRound}\\"`) && /firstTry\\+":5/.test(body),
       );
       expect(sent).toBe(true);
+    });
+
+    await test.step("a round put away and brought back keeps its score and place", async () => {
+      const { page } = launched;
+      const body = () => cardBody(page, LESSON_ROUND_TWO_TITLE);
+      const [first, second] = chessItems(2);
+      if (!first || !second) throw new Error("Round two has fewer than two questions");
+      await clickInBody(body().locator("#choices button", { hasText: first.correct }));
+      await clickInBody(body().locator("#advance"));
+      await expect(body().locator("#prompt")).toHaveText(second.q);
+      await putAwayAndRestore(page, LESSON_ROUND_TWO_TITLE);
+      // The new page gets the staged round back through the quiz part's apply.
+      await expect(body().locator("#prompt")).toHaveText(second.q);
+      await expect(body().locator("#count")).toHaveText(`2 of ${chessItems(2).length}`);
     });
 
     await test.step("Stop for today saves committed progress and leaves a welcome-back card", async () => {
