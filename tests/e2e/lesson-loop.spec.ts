@@ -341,6 +341,14 @@ test("a lesson plays in one card, keeps its records and welcomes the learner bac
       expect(teacherRequests()[0]).toContain(`chose \\"${LESSON_CHOICES.startToday}\\"`);
       await choose(page, LESSON_CHOICES.stopToday);
       await expect(shownCard(page, LESSON_WELCOME_TITLE)).toBeVisible({ timeout: 60_000 });
+      // The review round was pressed before any question: its staged round still arrives, with nothing done.
+      expect(
+        teacherRequests().some(
+          (body) =>
+            body.includes(`chose \\"${LESSON_CHOICES.stopToday}\\"`) &&
+            /"n\\+":8,\\+"done\\+":0/.test(body),
+        ),
+      ).toBe(true);
       await choose(page, LESSON_CHOICES.stopLessons);
       await expect
         .poll(
