@@ -65,7 +65,7 @@ A card the learner answered never comes back with buttons (`docs/card-threads.md
 The round's own script checks each answer against a key the teacher wrote, so the learner answering starts no model turn.
 It shows progress dots and an item count, a drawn board or number line, a feedback line, a hint button with one-step hints, a worked example after two misses and a finish screen with the first-try result and one next practice goal.
 The quiz part moves the right answer through every position and never twice in a row; the teacher writes choices of about equal length.
-It stages a compact `round` summary with `inf.stage` at load and after every answer, which the footer choice carries to the teacher: items, first try, misses and hints, so a press before any answer sends `done` 0.
+It stages a compact `round` summary with `inf.stage` at load and after each finished question, which the footer choice carries to the teacher: items, first try, misses and hints, so a press before any answer sends `done` 0.
 The summary is staged with a resume function, so a card page that restarts (an app restart, the card put away and brought back) continues the round at its next question with the score kept.
 The footer is `Next round` and `Stop for today`; the first card of a subject asks the learner's goal, in a field named `goal`.
 `Stop for today` leaves a welcome-back card on the stack: the goal and skill chips marked learned, practising or next, with `Start today's lesson` and `Stop these lessons`.

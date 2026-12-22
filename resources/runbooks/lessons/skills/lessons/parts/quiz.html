@@ -53,12 +53,15 @@
   // window) gets the round back here from the app's draft, so no answer is lost.
   function resume(saved) {
     if (!saved || saved.n !== items.length || !Array.isArray(saved.items)) return;
+    // A round revised under the same id keeps its draft; only the same items resume.
+    if (!saved.items.every(function (r, i) { return items[i] && items[i].id === r[0]; })) return;
     results = saved.items.map(function (r) { return { id: r[0], firstTry: r[1] === 1, misses: r[2], hints: r[3] }; });
     index = results.length;
     if (index < items.length) show(); else finish();
     report();
   }
   function finish() {
+    L.drawProgress(el("dots"), el("count"), results, items.length, items.length);
     var summary = report();
     ["prompt", "main"].forEach(function (id) { el(id).hidden = true; });
     el("dots").hidden = false;

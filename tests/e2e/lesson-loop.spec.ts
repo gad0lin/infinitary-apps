@@ -238,19 +238,36 @@ test("a lesson plays in one card, keeps its records and welcomes the learner bac
       const body = () => cardBody(page, LESSON_ROUND_TWO_TITLE);
       const [first, second] = chessItems(2);
       if (!first || !second) throw new Error("Round two has fewer than two questions");
+      if (evidence) await regionShot(shownEntry(page), join(evidence, "round-two-start.png"));
       await clickInBody(body().locator("#choices button", { hasText: first.correct }));
       await clickInBody(body().locator("#advance"));
-      await expect(body().locator("#prompt")).toHaveText(second.q);
+      await expect(body().locator("#choices button", { hasText: second.correct })).toBeVisible();
+      await body()
+        .locator("body")
+        .evaluate((element) => element.setAttribute("data-old-page", "1"));
       await putAwayAndRestore(page, LESSON_ROUND_TWO_TITLE);
+      if (evidence) await regionShot(shownEntry(page), join(evidence, "round-restored.png"));
+      // The marker lived on the old page's document, so a missing one shows a new page was born.
+      await expect(body().locator("body")).not.toHaveAttribute("data-old-page", "1");
       // The new page gets the staged round back through the quiz part's apply.
-      await expect(body().locator("#prompt")).toHaveText(second.q);
+      await expect(body().locator("#choices button", { hasText: second.correct })).toBeVisible();
       await expect(body().locator("#count")).toHaveText(`2 of ${chessItems(2).length}`);
+      await expect(body().locator('#dots [data-state="clean"]')).toHaveCount(1);
     });
 
     await test.step("Stop for today saves committed progress and leaves a welcome-back card", async () => {
       const { page } = launched;
       await choose(page, LESSON_CHOICES.stopToday);
       await expect(shownCard(page, LESSON_WELCOME_TITLE)).toBeVisible({ timeout: 60_000 });
+      // The restored round's score reaches the teacher with the press.
+      expect(
+        teacherRequests().some(
+          (body) =>
+            body.includes(`chose \\"${LESSON_CHOICES.stopToday}\\"`) &&
+            /done\\+":1/.test(body) &&
+            /firstTry\\+":1/.test(body),
+        ),
+      ).toBe(true);
       // The host commits the turn when it ends, after the commits of the turns
       // before it (INF-539): the committed file is the saved one once that work is done.
       await expect
